@@ -1,0 +1,24 @@
+name: Run Strix Halo CI from PR comment
+on:
+  issue_comment:
+    types: [created]
+permissions:
+  pull-requests: read
+jobs:
+  trigger:
+    if: >-
+      github.event.issue.pull_request &&
+      github.event.comment.body == '/amd-ci run' &&
+      github.event.comment.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TOKEN: ${{ secrets.BUILDKITE_API_TOKEN }}
+          PR: ${{ github.event.issue.number }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
+          jq 'select(.head.repo.full_name == env.GITHUB_REPOSITORY)
+              | {commit: .head.sha, branch: .head.ref, message: "/amd-ci run on PR #\(.number)"}' |
+          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -d @- \
+            "https://api.buildkite.com/v2/organizations/yutthana-boonpalit/pipelines/vllm/builds" 
