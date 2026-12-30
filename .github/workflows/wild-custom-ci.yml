@@ -8,7 +8,7 @@ jobs:
   trigger:
     if: >-
       github.event.issue.pull_request &&
-      github.event.comment.body == '/amd-ci run' &&
+      contains(fromJSON('["/ci run", "/amd-ci run"]'), github.event.comment.body) &&
       github.event.comment.user.login == github.repository_owner
     runs-on: ubuntu-latest
     steps:
@@ -16,9 +16,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           TOKEN: ${{ secrets.BUILDKITE_API_TOKEN }}
           PR: ${{ github.event.issue.number }}
+          COMMENT: ${{ github.event.comment.body }}
         run: |
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" |
           jq 'select(.head.repo.full_name == env.GITHUB_REPOSITORY)
-              | {commit: .head.sha, branch: .head.ref, message: "/amd-ci run on PR #\(.number)"}' |
-          curl -fsS -X POST -H "Authorization: Bearer $TOKEN" -d @- \
-            "https://api.buildkite.com/v2/organizations/yutthana-boonpalit/pipelines/vllm/builds" 
+              | {commit: .head.sha, branch: .head.ref,
+                 message: "\(env.COMMENT) on PR #\(.number)",
+                 env: {SUITE: (if env.COMMENT == "/ci run" then "ci" else "amd-ci" end)}}' |
+          curl --fail-with-body -sS -X POST -H "Authorization: Bearer $TOKEN" -d @- \
+            "https://api.buildkite.com/v2/organizations/yutthana-boonpalit/pipelines/vllm/builds"
